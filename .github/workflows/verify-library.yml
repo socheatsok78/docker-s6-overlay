@@ -1,0 +1,57 @@
+name: Verify Versions
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-slim
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Regenerate versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./update.sh --outdir 'library' --overwrite
+
+      - name: Compare generated output with the pull request
+        id: compare
+        run: |
+          git add --all -- 'library'
+          changes=$(git status --porcelain -- 'library')
+
+          if [ -z "${changes}" ]; then
+            printf '%s\n' 'Generated output matches the pull request.' >> "${GITHUB_STEP_SUMMARY}"
+            exit 0
+          fi
+
+          {
+            printf '%s\n' '### Generated output differs from the pull request'
+            printf '%s\n' '```'
+            printf '%s\n' "\${changes}"
+            printf '%s\n' '```'
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+          git --no-pager diff --cached --binary -- 'library' | tee "${RUNNER_TEMP}/library.patch"
+          printf '%s\n' 'WARN: Regenerated files differ from the committed files. Run update.sh and commit the result.' >&2
+          exit 1
+
+      - name: Upload patch
+        if: ${{ failure() && steps.compare.outcome == 'failure' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: library-patch
+          path: ${{ runner.temp }}/library.patch
+          if-no-files-found: warn
