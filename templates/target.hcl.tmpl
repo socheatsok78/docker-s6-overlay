@@ -1,0 +1,11 @@
+target "{{TARGET}}" {
+  inherits = [ "docker-metadata-action", "github-metadata-action" ]
+  target = "{{TARGET}}"
+  platforms = [
+{{PLATFORMS}}
+  ]
+  tags = [
+    "docker.io/${replace(GITHUB_REPOSITORY, "docker-", "")}:{{VERSION}}{{TAG_SUFFIX}}",
+    "ghcr.io/${replace(GITHUB_REPOSITORY, "docker-", "")}:{{VERSION}}{{TAG_SUFFIX}}",
+  ]
+}

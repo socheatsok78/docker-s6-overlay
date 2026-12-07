@@ -11,7 +11,8 @@ concurrency:
 jobs:
 
   prepare:
-    runs-on: ubuntu-latest
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-slim
     outputs:
       matrix: ${{ steps.generate.outputs.matrix }}
     steps:
@@ -25,10 +26,10 @@ jobs:
   s6-overlay:
     needs:
       - prepare
+    if: ${{ needs.prepare.outputs.matrix != '{"include":[]}' }}
     strategy:
       fail-fast: false
-      matrix:
-        include: ${{ fromJson(needs.prepare.outputs.matrix) }}
+      matrix: ${{ fromJson(needs.prepare.outputs.matrix) }}
     permissions:
       contents: read
       packages: write
